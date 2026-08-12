@@ -1,6 +1,6 @@
 import type { Jd } from "../jd/schema.js";
 import { loadCanon } from "../canon/load.js";
-import { loadJd } from "../jd/load.js";
+import { jdShapeWarnings, loadJd } from "../jd/load.js";
 import { GateInputError, loadCommandRequirements, ratioOption, RECEIPT_OPTIONS, REQUIREMENTS_OPTIONS, type Gate, type PackGate } from "./gate.js";
 import { extractPdfText } from "./run.js";
 import { THRESHOLDS } from "../policy/thresholds.js";
@@ -142,6 +142,8 @@ export const legacyAtsGate: Gate = {
       const min = ratioOption(options.min, "--min");
       const jd = loadJd(options.jd as string);
       if (!jd.ok) throw new GateInputError(`invalid jd\n  ${jd.errors.join("\n  ")}`);
+      for (const warning of jdShapeWarnings(jd.data)) console.log(`  WARN: ${warning}`);
+
       // An orphan synonym key (a synonym for a term that is not gated) does nothing; it is
       // almost always a typo, so say so before the coverage verdict.
       const messages = Object.keys(jd.data.synonyms)

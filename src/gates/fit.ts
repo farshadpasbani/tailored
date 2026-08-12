@@ -3,7 +3,7 @@ import type { Jd } from "../jd/schema.js";
 import { keywordCoverage } from "./ats.js";
 import { canonCorpus } from "../canon/corpus.js";
 import { loadCanon } from "../canon/load.js";
-import { loadJd } from "../jd/load.js";
+import { jdShapeWarnings, loadJd } from "../jd/load.js";
 import { GateInputError, loadCommandRequirements, RECEIPT_OPTIONS, REQUIREMENTS_OPTIONS, type Gate, type PackGate } from "./gate.js";
 import { isVerifiedRequirements, type Requirement, type VerifiedRequirements } from "../requirements/schema.js";
 import { THRESHOLDS } from "../policy/thresholds.js";
@@ -190,6 +190,8 @@ export const legacyFitGate: Gate = {
       if (thresholdError) throw new GateInputError(thresholdError);
       const jd = loadJd(options.jd as string);
       if (!jd.ok) throw new GateInputError(`invalid jd\n  ${jd.errors.join("\n  ")}`);
+      for (const warning of jdShapeWarnings(jd.data)) console.log(`  WARN: ${warning}`);
+
       const canon = loadCanon(options.canon as string);
       if (!canon.ok) throw new GateInputError(`invalid canon\n  ${canon.errors.join("\n  ")}`);
       const result = analyzeFit(canonCorpus(canon.data), jd.data, { apply, floor });
