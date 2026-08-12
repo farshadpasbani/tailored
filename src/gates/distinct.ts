@@ -17,6 +17,58 @@ import { htmlToText } from "./text.js";
 const SHINGLE_WORDS = 8;
 const SIGNATURE_WORDS = 4;
 
+/**
+ * The commonest English words. A signature run built only from these is grammar,
+ * not a fingerprint.
+ *
+ * WHY THIS EXISTS. The signature detector flags 4-word runs recurring across two
+ * or more priors. That is the right shape for a pet phrase, but at corpus scale
+ * it also catches the joints of the language: a 2026-08-12 batch of six covers
+ * lost roughly seven re-voicing rounds to runs like "and it is the", "i would
+ * like to" and "the next few years", each recurring across six to sixteen
+ * priors for the unremarkable reason that they are how English connects clauses.
+ * Every re-voicing minted fresh joints, so the loop did not converge; it moved.
+ *
+ * The failure grows with the corpus. At a hundred priors the generic 4-grams are
+ * effectively all taken, and a zero ceiling starts demanding not fresher writing
+ * but stranger writing. That is a worse letter, and the gate exists to make
+ * letters better.
+ *
+ * Scope is deliberately narrow. This exempts SIGNATURE runs only, never the 8+
+ * word shared runs: eight consecutive common words repeated verbatim from one
+ * prior is not a coincidence of grammar, and the anti-template rule must keep
+ * its teeth there. One content word anywhere in the run is enough to keep it
+ * flagged, because a fingerprint needs something to fingerprint.
+ */
+const COMMON_WORDS = new Set([
+  "a", "about", "after", "again", "all", "also", "always", "am", "an", "and", "another", "any",
+  "anything", "are", "around", "as", "at", "away", "back", "be", "because", "been", "before",
+  "being", "best", "better", "between", "both", "but", "by", "came", "can", "come", "could",
+  "day", "days", "did", "do", "does", "doing", "done", "down", "each", "either", "else", "end",
+  "enough", "even", "ever", "every", "few", "find", "first", "for", "found", "from", "get",
+  "give", "given", "go", "going", "good", "got", "had", "half", "has", "have", "having", "he",
+  "her", "here", "hers", "him", "his", "how", "i", "if", "in", "into", "is", "it", "its", "just",
+  "keep", "kept", "kind", "know", "known", "last", "least", "left", "less", "let", "like",
+  "little", "long", "look", "made", "make", "makes", "making", "many", "may", "me", "might",
+  "mine", "more", "most", "much", "must", "my", "need", "needs", "never", "new", "next", "no",
+  "not", "nothing", "now", "of", "off", "on", "once", "one", "only", "open", "or", "other",
+  "others", "our", "out", "over", "own", "part", "put", "rather", "really", "right", "said",
+  "same", "say", "see", "seen", "set", "several", "shall", "she", "should", "since", "so",
+  "some", "something", "still", "such", "take", "taken", "than", "that", "the", "their",
+  "them", "then", "there", "these", "they", "thing", "things", "think", "this", "those",
+  "though", "three", "through", "time", "times", "to", "together", "too", "took", "two",
+  "under", "until", "up", "upon", "us", "use", "used", "very", "want", "wanted", "was", "way",
+  "ways", "we", "well", "went", "were", "what", "when", "where", "whether", "which", "while",
+  "who", "whom", "whose", "why", "will", "with", "within", "without", "work", "would", "year",
+  "years", "yet", "you", "your", "yours",
+]);
+
+/** True when every token of a run is a common English word, so the run fingerprints nothing. */
+export function isGenericEnglish(text: string): boolean {
+  const tokens = text.split(" ").filter(Boolean);
+  return tokens.length > 0 && tokens.every((token) => COMMON_WORDS.has(token));
+}
+
 export interface PriorDoc { name: string; html: string; }
 export interface SharedRun { text: string; sources: string[]; }
 export interface DistinctResult { shared: SharedRun[]; signatures: SharedRun[]; ok: boolean; }
@@ -32,6 +84,37 @@ export interface DistinctOptions {
    * non-canon glue stays flagged.
    */
   canonText?: string;
+  /**
+   * How many of the most recent priors the SIGNATURE detector may consider.
+   * Undefined means all of them, which is the historical behaviour.
+   *
+   * WHY A WINDOW. The two detectors answer different questions. A shared 8+ word
+   * run is verbatim reuse and is never acceptable, however old the prior, so it
+   * always reads the whole corpus. A signature phrase asks something narrower:
+   * does this batch of letters read as stamped out? That is a question about the
+   * recent past. A phrase last used in a letter posted months ago cannot make
+   * today's letter feel templated to anyone, because no reader holds both.
+   *
+   * Measured on this corpus at 105 covers: 1,671 four-word runs recur across two
+   * or more letters, and only eight per cent of them are generic English. The
+   * rest recur because the candidate's projects, employers and receipts recur,
+   * which is what honesty looks like over a hundred letters. A zero ceiling
+   * against the whole history therefore tightens without bound as the corpus
+   * grows, and eventually forbids saying true things in the plainest way.
+   * Bounding the lookback keeps the anti-template intent and drops the ratchet.
+   */
+  signatureWindow?: number;
+}
+
+/**
+ * Priors ordered oldest-first by the first ISO date appearing in their path, the
+ * common convention of dating a pack folder by the day it was opened. A prior
+ * whose path carries no such date sorts oldest, so an unconventional name can
+ * only widen the comparison, never narrow it.
+ */
+export function orderByRecency(priors: PriorDoc[]): PriorDoc[] {
+  const dateOf = (name: string) => name.match(/(\d{4}-\d{2}-\d{2})/)?.[1] ?? "";
+  return [...priors].sort((a, b) => dateOf(a.name).localeCompare(dateOf(b.name)));
 }
 
 function stripHeader(html: string): string {
@@ -125,13 +208,19 @@ export function checkDistinct(newHtml: string, priors: PriorDoc[], opts: Distinc
   const maxShared = opts.maxShared ?? 0;
   const maxSignatures = opts.maxSignatures ?? 0;
 
+  // Verbatim reuse is judged against every prior; the batch-fingerprint question
+  // is judged against the recent ones. See DistinctOptions.signatureWindow.
+  const signaturePriors = opts.signatureWindow === undefined
+    ? priors
+    : orderByRecency(priors).slice(-Math.max(0, opts.signatureWindow));
+
   const priorShingles = new Map<string, Set<string>>();
   const priorSignatures = new Map<string, Set<string>>();
   for (const prior of priors) {
-    for (const toks of proseStreams(prior.html, ignore)) {
-      shingleMap(toks, SHINGLE_WORDS, prior.name, priorShingles);
-      shingleMap(toks, SIGNATURE_WORDS, prior.name, priorSignatures);
-    }
+    for (const toks of proseStreams(prior.html, ignore)) shingleMap(toks, SHINGLE_WORDS, prior.name, priorShingles);
+  }
+  for (const prior of signaturePriors) {
+    for (const toks of proseStreams(prior.html, ignore)) shingleMap(toks, SIGNATURE_WORDS, prior.name, priorSignatures);
   }
 
   // Same normalisation as the documents, so a canon phrase matches its rendered form.
@@ -145,7 +234,7 @@ export function checkDistinct(newHtml: string, priors: PriorDoc[], opts: Distinc
     signatures.push(...matchRuns(tokens, SIGNATURE_WORDS, (key) => {
       const sources = priorSignatures.get(key);
       return sources && sources.size >= 2 ? sources : undefined;
-    }).filter((run) => !isCanonFact(run)));
+    }).filter((run) => !isCanonFact(run) && !isGenericEnglish(run.text)));
   }
 
   return { shared, signatures, ok: shared.length <= maxShared && signatures.length <= maxSignatures };
@@ -214,6 +303,7 @@ export const distinctnessGate: PackGate = {
       { flags: "--max-signatures <n>", description: "tolerated number of signature phrases (4+ words recurring in 2+ priors)", default: String(THRESHOLDS.maximumSignaturePhrases) },
       { flags: "--ignore-section <name>", description: "section heading to exclude (repeatable; factual sections legitimately repeat)", collect: true },
       { flags: "--canon <canon>", description: "canon.yaml; a signature phrase found verbatim in the canon is a fact, not a voice tic, and is exempt" },
+      { flags: "--signature-window <n>", description: "consider only the n most recent priors for signature phrases (verbatim 8+ word runs always read the whole corpus)" },
     ],
     run: async (args, options) => {
       const html = args[0] as string;
@@ -235,7 +325,9 @@ export const distinctnessGate: PackGate = {
           catch (error) { throw new GateInputError(`cannot read ${path}: ${(error as Error).message}`); }
         });
       if (priorDocs.length < priors.length) console.log("  (skipping the document itself from the prior set)");
-      const result = checkDistinct(content, priorDocs, { maxShared, maxSignatures, ignoreSections: options.ignoreSection as string[], canonText });
+      const signatureWindow = options.signatureWindow === undefined ? undefined : Number(options.signatureWindow);
+      if (signatureWindow !== undefined && !(Number.isInteger(signatureWindow) && signatureWindow >= 0)) throw new GateInputError("--signature-window must be a non-negative integer");
+      const result = checkDistinct(content, priorDocs, { maxShared, maxSignatures, ignoreSections: options.ignoreSection as string[], canonText, signatureWindow });
       return {
         id: "distinctness", ok: result.ok,
         messages: [

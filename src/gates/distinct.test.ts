@@ -1,11 +1,39 @@
 import { describe, it, expect } from "vitest";
-import { checkDistinct, distinctExemptionText, distinctnessGate } from "./distinct.js";
+import { checkDistinct, distinctExemptionText, distinctnessGate, isGenericEnglish, orderByRecency } from "./distinct.js";
 import type { Canon } from "../canon/schema.js";
 import type { GateInput } from "./gate.js";
 
 const wrap = (body: string) => `<!doctype html><html><head><style>body{}</style></head><body>${body}</body></html>`;
 
 const header = `<header><div class="name">Alex Rivers</div><div class="contact">Bristol, UK | alex.rivers@example.com | example.com portfolio and links row</div></header>`;
+
+describe("isGenericEnglish", () => {
+  // The 2026-08-12 batch lost roughly seven re-voicing rounds to these exact runs.
+  it.each([
+    "and it is the",
+    "i would like to",
+    "the next few years",
+    "is the work i",
+    "it in the open",
+  ])("treats %j as grammar, not a fingerprint", (run) => {
+    expect(isGenericEnglish(run)).toBe(true);
+  });
+
+  // One content word is enough to keep a run flagged: these were real catches.
+  it.each([
+    "a charter i authored",
+    "on npm as agent interlock",
+    "rather than a hallucination",
+    "the cv can carry the inventory",
+    "is a pure function",
+  ])("keeps %j flagged", (run) => {
+    expect(isGenericEnglish(run)).toBe(false);
+  });
+
+  it("does not exempt the empty run", () => {
+    expect(isGenericEnglish("")).toBe(false);
+  });
+});
 
 describe("checkDistinct", () => {
   it("passes two documents with no shared 8-word run of prose", () => {
@@ -184,6 +212,56 @@ describe("checkDistinct signature phrases", () => {
       { canonText },
     );
     expect(r.signatures.length).toBeGreaterThan(0);
+  });
+
+  it("does not flag a signature run built only from common English words", () => {
+    // "and it is the" recurs across priors because it is how English joins clauses.
+    const run = "and it is the";
+    const priors = [
+      { name: "p1.html", html: wrap(`<p>The harness holds ${run} reason we shipped it.</p>`) },
+      { name: "p2.html", html: wrap(`<p>Retrieval abstains ${run} behaviour a reader can check.</p>`) },
+    ];
+    const fresh = wrap(`<p>Evaluation decides what merges ${run} discipline this team already keeps.</p>`);
+    expect(checkDistinct(fresh, priors, {}).signatures).toHaveLength(0);
+  });
+
+  it("still flags a signature run once it carries a content word", () => {
+    const run = "a charter i authored";
+    const priors = [
+      { name: "p1.html", html: wrap(`<p>Agents work under ${run} before any of them ran.</p>`) },
+      { name: "p2.html", html: wrap(`<p>The fleet obeys ${run} and the gates enforce it.</p>`) },
+    ];
+    const fresh = wrap(`<p>Everything here follows ${run} for reasons the letter explains.</p>`);
+    expect(checkDistinct(fresh, priors, {}).signatures.length).toBeGreaterThan(0);
+  });
+
+  it("keeps its teeth on 8+ word shared runs even when every word is common", () => {
+    const sentence = "and it is the way that we would like to do all of this work";
+    const fresh = wrap(`<p>${sentence}.</p>`);
+    const prior = { name: "p.html", html: wrap(`<p>${sentence}, as ever.</p>`) };
+    expect(checkDistinct(fresh, [prior], {}).shared.length).toBeGreaterThan(0);
+  });
+
+  it("confines signature phrases to the most recent priors when a window is set", () => {
+    const tic = "a charter i authored";
+    const old = (n: string) => ({ name: `Applied/2026-01-0${n}-old/cover.html`, html: wrap(`<p>Agents run under ${tic} and the gates hold.</p>`) });
+    const priors = [old("1"), old("2"), { name: "Applied/2026-08-01-recent/cover.html", html: wrap(`<p>Nothing in common here at all today.</p>`) }];
+    const fresh = wrap(`<p>Everything follows ${tic} for reasons given below.</p>`);
+    expect(checkDistinct(fresh, priors, {}).signatures.length).toBeGreaterThan(0);
+    expect(checkDistinct(fresh, priors, { signatureWindow: 1 }).signatures).toHaveLength(0);
+  });
+
+  it("still reads the whole corpus for verbatim 8+ word runs, however old", () => {
+    const sentence = "the judging policy loads from the trunk and never from the change";
+    const priors = [{ name: "Applied/2026-01-01-ancient/cover.html", html: wrap(`<p>${sentence}, always.</p>`) }];
+    const fresh = wrap(`<p>As I have written before, ${sentence}.</p>`);
+    expect(checkDistinct(fresh, priors, { signatureWindow: 0 }).shared.length).toBeGreaterThan(0);
+  });
+
+  it("orders priors oldest-first by the ISO date in the path, undated sorting oldest", () => {
+    const doc = (name: string) => ({ name, html: "" });
+    const ordered = orderByRecency([doc("b/2026-08-12-x/cover.html"), doc("plain/cover.html"), doc("a/2026-01-01-y/cover.html")]);
+    expect(ordered.map((p) => p.name)).toEqual(["plain/cover.html", "a/2026-01-01-y/cover.html", "b/2026-08-12-x/cover.html"]);
   });
 });
 
