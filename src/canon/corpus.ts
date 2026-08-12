@@ -38,3 +38,31 @@ export function canonCorpus(canon: Canon): string {
   if (canon.claims?.can) parts.push(...canon.claims.can);
   return parts.filter(Boolean).join("\n");
 }
+
+/**
+ * Everything the canon states a figure in, INCLUDING the approved-number fields
+ * `canonCorpus` deliberately withholds: `facts`, `numbersThatStand`, and the
+ * `talkingPoints` prose.
+ *
+ * WHY A SECOND, WIDER PROJECTION EXISTS. `canonCorpus` is narrow so that saying
+ * "this number is grounded" means something: a figure the canon merely aspires
+ * to somewhere must not ground a claim, which is claim-integrity's job against
+ * an evidence record. That reasoning applies to a lane that PROVES grounding.
+ * The spelled-number lane proves nothing of the kind - it is a backstop that
+ * asks only whether a figure traces to anything in the pack at all, catching the
+ * invented number a digits-only tokeniser never saw. A backstop wants the widest
+ * honest net, so it reads the approved figures too.
+ *
+ * Dates stay out, here as everywhere. A canon edited on 2026-07-10 must not
+ * ground a claim of "roughly ten": that is a coincidence, not evidence.
+ */
+export function canonBackstopCorpus(canon: Canon): string {
+  const parts: string[] = [canonCorpus(canon)];
+  for (const fact of canon.facts ?? []) {
+    parts.push(fact.statement);
+    for (const metric of fact.metrics ?? []) parts.push(`${metric.value} ${metric.unit} ${metric.subject}`);
+  }
+  if (canon.numbersThatStand) parts.push(...canon.numbersThatStand.approved);
+  for (const point of Object.values(canon.talkingPoints ?? {})) parts.push(point.line, point.proof);
+  return parts.filter(Boolean).join("\n");
+}

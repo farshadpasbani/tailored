@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { extractNumericClaims, untracedNumbers, extractTitledEntries, extractProjectNames, checkNamesAndDates, analyzeTrace } from "./trace.js";
+import { extractNumericClaims, untracedNumbers, extractTitledEntries, extractProjectNames, checkNamesAndDates, analyzeTrace, careerCeiling, overstatedTenures } from "./trace.js";
 import { loadCanon } from "../canon/load.js";
 import type { Canon } from "../canon/schema.js";
 
@@ -54,7 +54,7 @@ describe("extractNumericClaims", () => {
 
 describe("untracedNumbers", () => {
   const raws = (text: string, canonText: string, jdText = "") =>
-    untracedNumbers(text, canonText, jdText).map((c) => c.raw);
+    untracedNumbers(text, canonText, [jdText]).map((c) => c.raw);
 
   it("traces a percentage to the same figure the canon spells out as a word", () => {
     expect(raws("cut review time by 40%", "cut review time by 40 percent")).toEqual([]);
@@ -260,7 +260,7 @@ describe("analyzeTrace", () => {
     if (!r.ok) throw new Error(r.errors.join("\n"));
     const html = readFileSync("examples/alex-rivers/cv.html", "utf8");
     const result = analyzeTrace(html, r.data, "");
-    expect(result).toEqual({ ok: true, untracedNumbers: [], nameIssues: [], structuralIssues: [] });
+    expect(result).toEqual({ ok: true, untracedNumbers: [], nameIssues: [], structuralIssues: [], tenureIssues: [] });
   });
 
   it("fails closed when an Experience section is present but no entry parses (markup drift)", () => {
@@ -303,5 +303,69 @@ describe("analyzeTrace", () => {
     const result = analyzeTrace(html, r.data, "");
     expect(result.ok).toBe(false);
     expect(result.untracedNumbers.map((c) => c.raw)).toContain("47%");
+  });
+});
+
+describe("spelled-out numbers as claims (the digits-only hole)", () => {
+  const raws = (text: string, canonText: string, jdText = "") =>
+    untracedNumbers(text, canonText, [jdText]).map((c) => c.raw);
+
+  // TRACER. `900 tests` is caught; `nine hundred tests` walked past the tokeniser,
+  // so a house style that says "spell numbers out in prose" routed every prose
+  // figure around the gate. Both spellings must reach the same verdict.
+  it("flags a spelled-out compound with no trace, exactly as it flags the digits", () => {
+    const canonText = "The suite has 169 tests.";
+    expect(raws("a suite of 900 tests", canonText)).toEqual(["900"]);
+    expect(raws("a suite of nine hundred tests", canonText)).toEqual(["nine hundred"]);
+  });
+
+  it("traces a spelled claim to the canon's digits", () => {
+    expect(raws("a suite of one hundred and sixty-nine tests", "The suite has 169 tests.")).toEqual([]);
+  });
+  it("traces a spelled claim to the canon's own spelling", () => {
+    expect(raws("shipped twelve gates", "the battery has twelve gates")).toEqual([]);
+  });
+  it("still offers a spelled cardinal as evidence for a digit claim", () => {
+    expect(raws("across 6 of the services", "across six of the services")).toEqual([]);
+  });
+  it("lets a document describe itself with a structural value", () => {
+    // "one page", "the two documents": about the artefact, not the candidate.
+    expect(raws("this one page covers two roles", "no numbers here")).toEqual([]);
+  });
+
+  it("accepts an understated round-down that says so out loud", () => {
+    expect(raws("over a hundred and sixty tests", "The suite has 169 tests.")).toEqual([]);
+  });
+  it("rejects the same round-down with no understating qualifier", () => {
+    expect(raws("a hundred and sixty tests", "The suite has 169 tests.")).toEqual(["a hundred and sixty"]);
+  });
+  it("rejects an inflated figure however it is qualified", () => {
+    // No qualifier makes a bigger number smaller.
+    expect(raws("over two hundred tests", "The suite has 169 tests.")).toEqual(["two hundred"]);
+  });
+});
+
+describe("career tallies", () => {
+  const dated = (start: string): Canon => ({ ...canon, experience: [{ ...canon.experience[0], start }] });
+
+  it("caps a tenure the canon's dates cannot support, in either spelling", () => {
+    const ceiling = careerCeiling(dated("2022"))!;
+    expect(overstatedTenures(`${ceiling + 1} years of practice`, ceiling)).toHaveLength(1);
+    expect(overstatedTenures("twenty-five years of practice", ceiling)).toHaveLength(1);
+  });
+  it("allows a tenure the dates do support", () => {
+    const ceiling = careerCeiling(dated("2022"))!;
+    expect(overstatedTenures(`${ceiling} years of practice`, ceiling)).toEqual([]);
+  });
+  it("derives the ceiling from the earliest experience start", () => {
+    expect(careerCeiling(dated("2010"), new Date("2026-08-04"))).toBe(16);
+  });
+  it("has no ceiling to enforce when the canon records no experience", () => {
+    expect(careerCeiling({ ...canon, experience: [] })).toBeUndefined();
+    expect(overstatedTenures("forty years of practice", undefined)).toEqual([]);
+  });
+  it("does not ask a tenure phrase to trace like an ordinary figure", () => {
+    // A tenure is capped, not traced: no corpus figure licenses a career length.
+    expect(untracedNumbers("eight years of practice", "no numbers here")).toEqual([]);
   });
 });

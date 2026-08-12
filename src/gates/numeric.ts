@@ -30,6 +30,11 @@ export function tokenizeNumericOccurrences(text: string): NumericOccurrence[] {
   add(/\b(?:19|20)\d{2}\s*[–—-]\s*(?:Present|(?:19|20)\d{2})\b/gi, "date");
   add(/\b\d{4}-\d{2}-\d{2}\b/g, "date");
   add(/\b\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}\b/gi, "date");
+  // Month-and-year, after the day-first pattern so "20 July 2026" is claimed
+  // whole rather than leaving a stray 20. A month names a specific point in
+  // time the same way a full date does, so it is self-standing evidence; only a
+  // BARE year stays a plain number that must trace back to canon.
+  add(/\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}\b/gi, "date");
   add(/\+44\s?\(?0?\)?\s?7\d{3}\s?\d{3}\s?\d{3}\b|\+1\s?\d{3}\s?\d{3}\s?\d{4}\b/g, "phone", (raw) => Number(normalizePhone(raw)));
   add(/\b(?:v\d+(?:\.\d+){1,3}|(?:version|release)\s+\d+(?:\.\d+){1,3})\b/gi, "version");
   add(/\b(?:issue|pr|pull request|reference|ref)\s*#?[a-z]*-?\d+\b/gi, "reference");

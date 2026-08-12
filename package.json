@@ -1,6 +1,6 @@
 {
   "name": "tailored",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Agentic CV tailoring with deterministic gates. The model proposes; the gates decide.",
   "type": "module",
   "exports": {

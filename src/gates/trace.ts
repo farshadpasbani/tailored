@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
-import { canonCorpus } from "../canon/corpus.js";
+import { canonBackstopCorpus, canonCorpus } from "../canon/corpus.js";
 import { loadCanon } from "../canon/load.js";
 import { GateInputError, type Gate } from "./gate.js";
 import { htmlToText } from "./text.js";
 import type { Canon } from "../canon/schema.js";
 import { tokenizeNumericOccurrences } from "./numeric.js";
+import { powerOfTenFloors, scaledDigitValues, tokenizeSpelledCardinals } from "./spelled.js";
 
 export interface NumericClaim { raw: string; index: number; value: number; }
 
@@ -129,22 +130,44 @@ function contextOf(text: string, raw: string, index: number, value: number): Num
   return { value, symbol, marks, adjacent, words: new Set([...after, ...before]) };
 }
 
-// The canon writes small counts in words where a document writes the digit ("across five of
-// the services" grounding "across 6 of the services"). Evidence side only: a spelled cardinal
-// is a fact the corpus states, never a claim a document has to justify.
-const SPELLED_CARDINALS: Record<string, number> = {
-  two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11,
-  twelve: 12, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90,
-};
-const SPELLED_CARDINAL_RE = new RegExp(`\\b(${Object.keys(SPELLED_CARDINALS).join("|")})\\b`, "gi");
+/**
+ * Values a document may state about ITSELF without a canon receipt: "one page",
+ * "the two documents". Deliberately tiny, and the same set on both spellings.
+ */
+const STRUCTURAL_VALUES = new Set([0, 1, 2]);
+
+/**
+ * A spelled cardinal's context. The written-form mark is dropped because "five"
+ * is not a numeric form the way "40k" is: two texts both spelling a number out
+ * share no signal beyond the value itself.
+ */
+function spelledContext(text: string, raw: string, index: number, value: number): NumericContext {
+  const context = contextOf(text, raw, index, value);
+  context.marks.delete(`form:${raw.toLowerCase().replace(/[\s,]/g, "")}`);
+  return context;
+}
+
+/**
+ * Spelled cardinals a document must justify. A "<N> years" phrase is excluded
+ * here and judged by the career-tally rule instead: a tenure is capped by the
+ * canon's own dates rather than traced to a matching figure.
+ */
+const YEARS_AHEAD = /^[-\s]*years?\b/i;
+
+function spelledClaims(text: string): NumericClaim[] {
+  return tokenizeSpelledCardinals(text)
+    .filter((occurrence) => !STRUCTURAL_VALUES.has(occurrence.value)
+      && !YEARS_AHEAD.test(text.slice(occurrence.end, occurrence.end + 12)))
+    .map((occurrence) => ({ raw: occurrence.raw, index: occurrence.index, value: occurrence.value }));
+}
 
 /** Every numeric context the corpus offers as evidence for a claim. */
 function corpusContexts(text: string): NumericContext[] {
   const contexts = extractNumericClaims(text).map((c) => contextOf(text, c.raw, c.index, c.value));
-  for (const m of text.matchAll(SPELLED_CARDINAL_RE)) {
-    const context = contextOf(text, m[0], m.index, SPELLED_CARDINALS[m[0].toLowerCase()]);
-    context.marks.delete(`form:${m[0].toLowerCase()}`); // "five" is not a written numeric form
-    contexts.push(context);
+  // The canon writes small counts in words where a document writes the digit
+  // ("across five of the services" grounding "across 6 of the services").
+  for (const occurrence of tokenizeSpelledCardinals(text)) {
+    contexts.push(spelledContext(text, occurrence.raw, occurrence.index, occurrence.value));
   }
   return contexts;
 }
@@ -166,12 +189,88 @@ function comparable(claim: NumericContext, evidence: NumericContext): boolean {
  * Numeric claims in `text` that the canon or JD corpus does not support in a comparable
  * context. Equal digits somewhere in the corpus are not enough: see `comparable`.
  */
-export function untracedNumbers(text: string, canonText: string, jdText: string): NumericClaim[] {
-  const evidence = [...corpusContexts(canonText), ...corpusContexts(jdText)];
-  return extractNumericClaims(text).filter((claim) => {
+export function untracedNumbers(
+  text: string,
+  canonText: string,
+  jdTexts: string[] = [],
+  backstopText = canonText,
+): NumericClaim[] {
+  const evidence = [canonText, ...jdTexts].flatMap((source) => corpusContexts(source));
+  const values = new Set([backstopText, ...jdTexts].flatMap(statedValues));
+  const digitClaims = extractNumericClaims(text).filter((claim) => {
     const context = contextOf(text, claim.raw, claim.index, claim.value);
     return !evidence.some((candidate) => comparable(context, candidate));
   });
+  return [...digitClaims, ...spelledClaims(text).filter((claim) => !tracesByValue(claim, text, values))]
+    .sort((a, b) => a.index - b.index);
+}
+
+/**
+ * Every figure a source STATES, in any written form: digits, digits with a
+ * spaced magnitude word, and spelled cardinals. Dates fall out for free, because
+ * the numeric tokeniser classifies them as dates rather than counts - a canon
+ * edited on 2026-07-10 must not ground a claim of "roughly ten".
+ */
+export function statedValues(text: string): number[] {
+  return [
+    ...extractNumericClaims(text).map((claim) => claim.value),
+    ...scaledDigitValues(text),
+    ...tokenizeSpelledCardinals(text).map((occurrence) => occurrence.value),
+  ];
+}
+
+/**
+ * A spelled claim traces when the corpus states its value ANYWHERE, rather than
+ * in a comparable context the way a digit claim must.
+ *
+ * WHY THE TWO LANES DIFFER. A digit carries signals a spelled form does not: a
+ * written form ("40k"), a symbol, a range pairing. Spelled numbers carry none of
+ * those and live in ordinary prose, so the context matcher cannot bridge a
+ * canon's "recall@5 of 15/15" to a cover's "fifteen of fifteen" and fails an
+ * honest, canon-backed sentence. This lane is a backstop against a figure that
+ * traces to NOTHING in the pack, which is the hole a digits-only tokeniser left;
+ * it is deliberately not a second context check.
+ */
+function tracesByValue(claim: NumericClaim, text: string, values: ReadonlySet<number>): boolean {
+  if (values.has(claim.value)) return true;
+  // An understated round-down, but only where the prose says so out loud.
+  const behind = text.slice(Math.max(0, claim.index - 40), claim.index);
+  const ahead = text.slice(claim.index + claim.raw.length, claim.index + claim.raw.length + 10);
+  if (!(AT_LEAST_BEHIND_SPELLED.test(behind) || AT_LEAST_AHEAD.test(ahead))) return false;
+  for (const value of values) if (value > claim.value && powerOfTenFloors(value).includes(claim.value)) return true;
+  return false;
+}
+
+/** As AT_LEAST_BEHIND, but tolerating the article a spelled figure takes ("over a hundred"). */
+const AT_LEAST_BEHIND_SPELLED = /(?:over|above|more than|beyond|upwards of|at least|north of|past|greater than)\s*(?:an?\s*)?$/i;
+
+/**
+ * The longest career the canon's own dates support: this year minus the earliest
+ * experience start. Derived, never asserted - the gate cannot add a claim, only
+ * refuse a longer one - and it cannot go stale the way a written ceiling would.
+ */
+export function careerCeiling(canon: Canon, now = new Date()): number | undefined {
+  const starts = canon.experience
+    .map((entry) => Number(entry.start.match(/\d{4}/)?.[0]))
+    .filter((year) => Number.isFinite(year));
+  return starts.length === 0 ? undefined : now.getFullYear() - Math.min(...starts);
+}
+
+/**
+ * Tenure tallies the canon's dates cannot support, in either spelling: "twelve
+ * years" and "12 years" are one claim. A tally is capped rather than traced,
+ * because no corpus figure licenses a career length the dates contradict.
+ */
+export function overstatedTenures(text: string, ceiling: number | undefined): string[] {
+  if (ceiling === undefined) return [];
+  const tallies = [
+    ...tokenizeSpelledCardinals(text),
+    ...tokenizeNumericOccurrences(text).filter((o) => o.kind === "number" && o.value !== undefined)
+      .map((o) => ({ raw: o.raw, end: o.end, value: o.value! })),
+  ];
+  return tallies
+    .filter((tally) => YEARS_AHEAD.test(text.slice(tally.end, tally.end + 12)) && tally.value > ceiling)
+    .map((tally) => `${tally.raw} years (the canon's dates support at most ${ceiling})`);
 }
 
 export interface TitledEntry { title: string; org: string; meta: string; }
@@ -239,7 +338,7 @@ export function checkNamesAndDates(entries: TitledEntry[], projectNames: string[
   return issues;
 }
 
-export interface TraceResult { ok: boolean; untracedNumbers: NumericClaim[]; nameIssues: NameOrDateIssue[]; structuralIssues: string[]; }
+export interface TraceResult { ok: boolean; untracedNumbers: NumericClaim[]; nameIssues: NameOrDateIssue[]; structuralIssues: string[]; tenureIssues: string[]; }
 
 const H2_RE = /<h2[^>]*>([^<]*)<\/h2>/gi;
 
@@ -260,18 +359,32 @@ function structuralChecks(html: string, entryCount: number, projectCount: number
 }
 
 /** Traces every checkable claim in `html` to the canon (and optionally the archived JD text). */
-export function analyzeTrace(html: string, canon: Canon, jdText: string): TraceResult {
+export function analyzeTrace(
+  html: string,
+  canon: Canon,
+  jdTexts: string[] = [],
+  /**
+   * The backstop's view of the canon. Defaults to the widened projection; the
+   * CLI passes the canon FILE's own text, because a v1 canon carries fact prose
+   * in fields the v2 shape does not keep, and a backstop that cannot see a
+   * stated figure fails an honest document.
+   */
+  canonBackstopText = canonBackstopCorpus(canon),
+): TraceResult {
   const text = htmlToText(html);
-  const untraced = untracedNumbers(text, canonCorpus(canon), jdText);
+  const untraced = untracedNumbers(text, canonCorpus(canon), jdTexts, canonBackstopText);
   const entries = extractTitledEntries(html);
   const projectNames = extractProjectNames(html);
   const nameIssues = checkNamesAndDates(entries, projectNames, canon);
   const structuralIssues = structuralChecks(html, entries.length, projectNames.length);
+  const tenureIssues = overstatedTenures(text, careerCeiling(canon));
   return {
-    ok: untraced.length === 0 && nameIssues.length === 0 && structuralIssues.length === 0,
+    ok: untraced.length === 0 && nameIssues.length === 0 && structuralIssues.length === 0
+      && tenureIssues.length === 0,
     untracedNumbers: untraced,
     nameIssues,
     structuralIssues,
+    tenureIssues,
   };
 }
 
@@ -290,7 +403,7 @@ export const traceGate: Gate = {
     arguments: [{ name: "<html>", description: "path to the rendered HTML document (cv.html or cover.html)" }],
     options: [
       { flags: "--canon <canon>", description: "path to canon.yaml", required: true },
-      { flags: "--jd-text <path>", description: "path to the archived job description text, for claims that describe the employer" },
+      { flags: "--jd-text <path>", description: "path to archived employer source text, for claims that describe the employer (repeatable: the advert, the pack's research notes)", collect: true },
     ],
     run: async (args, options) => {
       const html = args[0] as string;
@@ -299,23 +412,26 @@ export const traceGate: Gate = {
       let content: string;
       try { content = readFileSync(html, "utf8"); }
       catch (error) { throw new GateInputError(`cannot read ${html}: ${(error as Error).message}`); }
-      const jdTextPath = options.jdText as string | undefined;
-      let jdText = "";
-      if (jdTextPath) {
-        try { jdText = readFileSync(jdTextPath, "utf8"); }
-        catch (error) { throw new GateInputError(`cannot read ${jdTextPath}: ${(error as Error).message}`); }
-      }
-      const result = analyzeTrace(content, canon.data, jdText);
+      const jdTextPaths = (options.jdText ?? []) as string[];
+      const jdTexts = jdTextPaths.map((path) => {
+        try { return readFileSync(path, "utf8"); }
+        catch (error) { throw new GateInputError(`cannot read ${path}: ${(error as Error).message}`); }
+      });
+      let canonRaw: string;
+      try { canonRaw = readFileSync(options.canon as string, "utf8"); }
+      catch (error) { throw new GateInputError(`cannot read ${options.canon}: ${(error as Error).message}`); }
+      const result = analyzeTrace(content, canon.data, jdTexts, canonRaw);
       return {
         id: "trace", ok: result.ok,
         messages: [
-          ...result.untracedNumbers.map(claim => `  untraced claim: "${claim.raw}" (no matching value in the canon${jdTextPath ? " or --jd-text" : ""})`),
+          ...result.untracedNumbers.map(claim => `  untraced claim: "${claim.raw}" (no matching value in the canon${jdTextPaths.length > 0 ? " or --jd-text" : ""})`),
           ...result.nameIssues.map(issue => issue.kind === "unknown-name" ? `  unknown name: "${issue.detail}" (not in the canon)` : `  date mismatch: ${issue.detail} (does not match the canon)`),
           ...result.structuralIssues.map(issue => `  structural: ${issue}`),
+          ...result.tenureIssues.map(issue => `  career tally: ${issue}`),
         ],
         summary: result.ok
           ? `trace - disconnected numeric/name/date checks passed for ${html}; this legacy check does not prove semantic truth`
-          : `trace: ${result.untracedNumbers.length} untraced claim(s), ${result.nameIssues.length} name/date issue(s), ${result.structuralIssues.length} structural issue(s) in ${html}`,
+          : `trace: ${result.untracedNumbers.length} untraced claim(s), ${result.nameIssues.length} name/date issue(s), ${result.structuralIssues.length} structural issue(s), ${result.tenureIssues.length} career-tally issue(s) in ${html}`,
       };
     },
   },

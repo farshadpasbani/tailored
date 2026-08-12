@@ -24,4 +24,18 @@ describe("shared numeric occurrence tokenizer", () => {
     expect(tokenizeNumericOccurrences("Processed 2025 requests; served #999 customers.").map((token) => token.kind))
       .toEqual(["number", "number"]);
   });
+
+  it("reads a month-and-year as one date, and still takes the day when it is there", async () => {
+    const { tokenizeNumericOccurrences } = await import("./numeric.js");
+    // A CV project header carries "July 2026". Without a pattern of its own it
+    // falls through to the generic number rule, is read as the bare year 2026,
+    // and prohibitedClaims then demands a canon source path that no project
+    // date can honestly supply.
+    expect(tokenizeNumericOccurrences("Shipped July 2026").map(({ raw, kind }) => ({ raw, kind })))
+      .toEqual([{ raw: "July 2026", kind: "date" }]);
+    // The day-first pattern must keep winning, or "20 July 2026" splits into a
+    // stray 20 plus a date.
+    expect(tokenizeNumericOccurrences("Shipped 20 July 2026").map(({ raw, kind }) => ({ raw, kind })))
+      .toEqual([{ raw: "20 July 2026", kind: "date" }]);
+  });
 });

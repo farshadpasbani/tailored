@@ -97,6 +97,19 @@ digit inside a URL is not evidence. The `distinct` gate adds those back for its 
 recurrence is a fact, not a voice tic", so widening it can only silence a false
 flag, where widening the evidence corpus would launder an unproven number.
 
+Amendment 2026-08-04: that decision stands for the GROUNDING corpus and is
+unchanged. A second, wider projection now exists beside it —
+`canonBackstopCorpus` — read by one lane only, the spelled-number backstop in
+`trace`. The distinction is what each lane claims. The grounding lane says "this
+figure is evidenced", so it must not read a number the canon merely states
+somewhere. The backstop says only "this figure is not invented", catching a
+spelled figure that traces to nothing in the pack at all; it proves no grounding,
+so the narrow corpus buys it nothing and costs it false failures on honest,
+canon-stated numbers. Dates stay out of both: a canon edited on 2026-07-10 must
+never ground a claim of "roughly ten". The `trace` CLI passes the canon FILE's
+text as the backstop, because a v1 canon carries fact prose in fields the v2
+shape does not keep.
+
 ## Atomic write
 
 `fs/atomicWrite.ts` — the one durable-write primitive: bytes land in a sibling

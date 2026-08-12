@@ -17,3 +17,6 @@ canon.local.*
 
 # but the fictional worked example is meant to ship publicly
 !examples/**/canon.yaml
+
+# graphify knowledge-graph output (generated, 2.6M)
+graphify-out/
