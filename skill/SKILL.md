@@ -157,9 +157,12 @@ candidate.
      conversational construction appears in a deliverable, it will appear in
      every deliverable, and fifteen recruiters will each read your one weird
      trick. Author from the exemplars and the canon, not from your own groove.
-   - **One argument per cover note.** Pick the single strongest bridge between
-     this role and the canon and spend the whole letter on it. A letter that
-     tours three projects belongs to everyone and persuades no one.
+   - **One theme per cover note, in the Yate flow.** The letter follows the
+     five-move shape in `references/house-style.md` (hook, why-them, match,
+     proof, action close). The match may answer several of the posting's
+     requirements, each welded to a canon receipt, but they hang off one
+     organising idea. A letter that tours the portfolio with no theme belongs
+     to everyone and persuades no one.
    - **Start from what you would NOT say to this company.** Before writing,
      name the opening move and flagship framing your previous application
      used, and choose differently. The distinct gate will catch verbatim

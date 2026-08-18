@@ -6,60 +6,99 @@ Rivers (a data engineer who came from cartography). Imitate the moves, never
 the sentences: every sentence here would fail the distinct gate if it
 appeared in a real document, and that is the point.
 
-## The one-argument cover note (imitate this shape)
+## The Yate-flow cover note (imitate this shape)
 
 > **Data Engineer, Fieldfare Logistics**
 >
-> Your posting says the routing engine re-plans 40,000 deliveries a night and
-> that the team is drowning in schema drift from carrier feeds. I have spent
-> two years on exactly that unglamorous seam. At Ordnance House I owned the
-> ingest layer for 130 council map feeds, each with its own idea of what a
-> road is, and the lesson that stuck was that the fix is never a cleverer
-> parser. It is a contract the upstream can actually keep, enforced where the
-> data lands.
+> When a carrier feed quietly renames a column at 11pm, how many of the
+> 40,000 deliveries Fieldfare re-plans that night go out wrong before anyone
+> notices?
 >
-> That is what I would bring to the carrier-feed problem first: not a new
-> pipeline, but a boring, versioned schema registry with failure budgets per
-> carrier, so drift shows up as a ticket instead of a 3am page.
+> I ask because your business sells one thing: a parcel inside its promised
+> window on the final mile. The same-day pharmacy service you launched this
+> spring shrinks that window to hours, which leaves the overnight plan no
+> room to run on a feed nobody has checked.
 >
-> I keep a small habit that your on-call rota might appreciate: every incident
-> I have caused has a public write-up in my repo. The worst one (I dropped a
-> partition of Northumberland) is the first thing pinned.
+> The posting asks for volume, drift control, and ownership. Volume I
+> learned at Ordnance House, where I ran ingest for 130 council map feeds,
+> each with a different opinion of what counts as a road. My answer to drift
+> was not better parsing but a versioned contract enforced where the feed
+> lands, which cut ingest incidents from 14 a month to 2. Ownership meant
+> carrying the pager for that pipeline, nights included.
+>
+> What Fieldfare would get is a nightly re-plan that runs on feeds already
+> proved sound, because proving feeds sound has been my day job for two
+> years. When I broke things anyway I wrote it down, and the worst write-up,
+> the night I dropped a partition of Northumberland, is pinned at the top of
+> my public repo.
+>
+> I can interview from the first week of September, and if I have not heard
+> back I will email again in about a week.
 >
 > Alex Rivers
 
 Why this works, move by move:
 
-- **One argument.** The whole letter is "your schema-drift pain, my ingest
-  scar tissue." The flagship project appears only as evidence for that
-  argument, not as a tour stop. Nothing else from the canon was invited.
-- **The opening is about them, in their words**, and it earns the pivot to
-  the candidate within two sentences. It is not a maxim, a manifesto, or an
-  observation about the industry.
-- **Specifics carry the charm.** "130 council map feeds", "a partition of
-  Northumberland". Concrete nouns do the work adjectives and rhetoric would
-  otherwise fake.
-- **One vulnerable beat** (the pinned incident write-up) instead of a closing
-  boast. Warmth comes from plainness, not from exclamation.
-- **No construction repeats.** One colon, one "not X but Y". Used once,
-  these read as thought; twice, as a tic.
+- **Hook (sentence one).** A sharp question built from the posting's own
+  number (40,000 nightly re-plans) and Fieldfare's named pain (carrier
+  drift). Mirroring the posting's framing is legal; the test is that no
+  other company's letter could open with this sentence, and this one passes.
+- **Why them (second paragraph).** Proof the letter knows what Fieldfare
+  sells, a delivery promise on the final mile, and where it is going, the
+  same-day pharmacy launch. "Parcel", "window", "pharmacy" are nouns from
+  the product domain, not from the JD's stack list; a letter that has only
+  read the posting cannot produce them.
+- **Match (third paragraph).** Point-by-point against the posting's top
+  three requirements, each answer welded to a receipt: 130 feeds, 14
+  incidents down to 2, the pager. Mirroring requirements is legal; the
+  receipts are what stop it reading as an echo.
+- **Proof (fourth paragraph).** Benefit-led register: the employer's gain
+  comes first, then the receipt that makes it credible. The signature
+  specific, the pinned Northumberland write-up, is a vulnerable beat where
+  a lesser letter would put a closing boast.
+- **Action close (last line).** Concrete availability plus a stated intent
+  to follow up by email in about a week. Never passive, never a phone
+  promise.
+- **One theme still rules.** Five moves, one organising idea: reliable
+  routing is won at the ingest boundary. Every requirement answered hangs
+  off that idea, and nothing from the canon that does not serve it was
+  invited.
 
 ## The same letter, written by the failure mode (never this)
 
-> The hard part of logistics data is never the pipeline; it is the schema
-> drift nobody owns. Most teams learn this the expensive way. I learned it
-> building ingest for 130 map feeds, where a wrong road is the costly one.
-> My flagship, RouteForge, validates every feed; my registry, DriftGuard,
-> catches what slips; both are open source and live at my site. Whether a
-> cartographer can ship production data engineering is a fair question. Have
-> a look.
+> **Data Engineer, Fieldfare Logistics**
+>
+> I am writing to express my strong interest in the Data Engineer position
+> at Fieldfare Logistics. With a background in cartography and several years
+> of data engineering experience, I believe I am well placed to contribute
+> to your team.
+>
+> At Ordnance House I was responsible for the ingest of 130 council map
+> feeds, where I developed strong skills in data quality, schema management
+> and pipeline reliability. I have also built a feed validation framework,
+> contributed to an open-source schema registry, and maintain a blog of
+> incident write-ups. My cartography training gives me a keen eye for
+> geographic detail.
+>
+> I am experienced with schema drift and confident I could hit the ground
+> running with your carrier feeds. My skills closely match the requirements
+> in your posting.
+>
+> Thank you for considering my application. I look forward to hearing from
+> you.
+>
+> Alex Rivers
 
-Same facts, no taste. The tells: it opens with a portable maxim that could
-front any letter to any company; "never X; it is Y" and "the costly one" are
-voice-as-template constructions; it tours three artefacts instead of arguing
-one point; the company has vanished by sentence two; and the closing is a
-rhetorical move it has clearly made before. Every sentence survives the
-mechanical gates. That is why this file exists.
+Same facts, none of the moves. The hook is a mail-merge sentence; swap in
+any company and nothing breaks, so it contains nothing only this letter
+could say. Why-them never happens, because Fieldfare's business is gone
+after its name and "your carrier feeds" is the posting talking, not the
+candidate. The middle is a portfolio tour, four artefacts filed past the
+reader with no organising idea, so the tailoring is left as homework for a
+tired human. Every claim is a category where the good letter put a number,
+"strong skills in data quality" standing where 14-to-2 should be. The close
+hands the next move to the employer and waits. Every sentence would survive
+the mechanical gates. That is why this file exists.
 
 ## CV summary: landing point, not thesis
 

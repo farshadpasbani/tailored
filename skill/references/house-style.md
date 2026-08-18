@@ -150,22 +150,39 @@ fails:
 
 ## Cover note
 
-Same header (name, role, contact). Then an `h1` with the role title, a short
-opening, three or four paragraphs, and a sign-off. Keep it to one page.
+Same header (name, role, contact). Then an `h1` with the role title, the letter
+body, and a sign-off. Keep it to one page.
 
-The prose standard lives in `exemplars.md` (read it before writing): one
-argument per letter, an opening move chosen fresh for this company, and no
-phrase you have used in a previous application. The `tailored distinct` gate
-enforces the letter of that rule; the exemplars carry its spirit.
+The structure is the Yate flow (after Martin Yate's "Knock 'em Dead Cover
+Letters", adopted 2026-08-18): five moves in order, as flowing paragraphs, no
+visible section headings.
 
-Four prose rules no gate enforces:
+1. **Hook.** One punchy opening sentence tied to this company: a piece of
+   their news, a referral name, a shared professional interest, or a sharp
+   question about their problem. Mirroring the posting's own framing is legal;
+   what the hook must contain is something only this letter could say.
+2. **Why them.** A sentence or two showing the letter knows what the company
+   sells and where it is going — at least one noun from their product domain
+   that is not in the JD's stack list.
+3. **Match.** Answer the posting's top requirements — the two to four that
+   decide the hire — each welded to a receipt from the canon. Point-by-point
+   mirroring is legal here, including the two-column executive-briefing form
+   (their requirement left, the candidate's evidence right) when it suits a
+   keyword-heavy corporate role.
+4. **Proof.** The strongest concrete evidence for the letter's theme: numbers,
+   named artifacts, one signature specific. The register is benefit-led — say
+   what the employer gets, then the receipt that makes it credible.
+5. **Action close.** Never end passive. State concrete availability, or the
+   intent to follow up by email in about a week. Never promise a phone call.
 
-- **Never open mirror-and-claim** ("you want X, and that is exactly what I
-  do"). It is the most common cover-letter opening in existence and reads as
-  flattery, not evidence.
-- **Voice is the residue of visible judgement**, not the volume of the claim.
-  Show how the candidate thinks through one concrete decision; do not assert
-  what they are.
+One THEME per letter still holds: the match section may answer several
+requirements, but they hang off a single organising idea, never a portfolio
+tour. The prose standard lives in `exemplars.md` (read it before writing); no
+phrase you have used in a previous application — the `tailored distinct` gate
+enforces the letter of that rule, the exemplars carry its spirit.
+
+Prose rules no gate enforces:
+
 - **Prefer a real number to an adjective** wherever the canon offers one, and
   give each role or project entry one signature specific, a fresh and memorable
   detail, never a flourish reused from another entry or application.
