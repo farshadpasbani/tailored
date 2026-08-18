@@ -111,7 +111,7 @@ Good (34 words):
 Bad (same length): "Data engineer who believes the hard part is never the
 model but the contract...", a summary that argues a worldview instead of
 stating what the person is, does, and has shipped. Save the worldview for the
-cover note's one argument, if it earns its place there.
+cover note's one theme, if it earns its place there.
 
 ## Skills row: selection as signal
 
